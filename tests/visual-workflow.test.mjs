@@ -15,10 +15,13 @@ const context={document:{getElementById:get,createElement:()=>({})},el:get,
  renderVisualUploadGrid(){},renderConceptBoard(){},renderGrowthUploadGrid(){},renderGrowthBoard(){} };
 vm.runInNewContext(readFileSync('plant-engine/visual-workflow.js','utf8'),context);
 get('gw-target').value='2';await get('gw-chat').onclick();
-assert.equal(opened,'https://chatgpt.com/');assert.equal(clipboard,'growth 2');
+assert.equal(opened,'https://chatgpt.com/');assert.equal(clipboard,'growth 2');assert.equal(get('gw-prompt').value,'growth 2');
 assert.equal(JSON.parse(stored.get('plant-engine-visual-job-v1')).target,'2');
 get('gw-target').value='1';await get('gw-paste').onclick();assert.equal(saved.length,0);
 get('gw-target').value='2';await get('gw-paste').onclick();assert.deepEqual(saved,[2]);assert.equal(stored.has('plant-engine-visual-job-v1'),false);
 get('gw-target').value='2';confirmAnswer=false;await get('gw-paste').onclick();assert.deepEqual(saved,[2]);
 assert.match(get('gw-status').textContent,/保存しました/);
+get('gw-target').value='4';context.navigator.clipboard.writeText=async()=>{throw Error('denied')};
+await get('gw-chat').onclick();assert.equal(get('gw-prompt').value,'growth 4');
+assert.match(get('gw-status').textContent,/手動コピー/);assert.equal(opened,'https://chatgpt.com/');
 console.log('PASS: target persistence, mismatched destination blocked, import, overwrite cancellation');
