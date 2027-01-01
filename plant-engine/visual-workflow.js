@@ -11,6 +11,9 @@
   <button type="button" class="primary" id="gw-chat">依頼文をコピーしてChatGPTを開く</button>
   <button type="button" class="ghost" id="gw-share">依頼文・参照写真を共有</button></div>
   <p id="gw-status" role="status" aria-live="polite"></p>
+  <details style="margin:10px 0"><summary>AIへの依頼文を確認・手動コピー</summary>
+  <label for="gw-prompt">選択した時点の依頼文</label><textarea id="gw-prompt" readonly rows="5" style="width:100%;box-sizing:border-box"></textarea>
+  <button type="button" class="ghost" id="gw-select-prompt">依頼文を全選択</button></details>
   <div id="gw-drop" tabindex="0" style="border:2px dashed #739681;border-radius:12px;padding:12px"><b>生成画像を取り込む</b><p>コピーした画像を貼り付けるか、写真／ファイルを選択。Mac・iPadではドラッグもできます。</p>
   <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="primary" id="gw-paste">クリップボードから貼り付け</button><label class="ghost" style="padding:10px;cursor:pointer">写真・ファイルを選択<input id="gw-file" type="file" accept="image/*" style="display:block;max-width:100%"></label></div>
   <button type="button" class="ghost" id="gw-clear" style="margin-top:10px">依頼の記録を解除</button></div>
@@ -26,20 +29,24 @@
   function persist(value){try{if(value)localStorage.setItem(storageKey,JSON.stringify(value));else localStorage.removeItem(storageKey);}catch{}job=value;}
   function show(message){status.textContent=message|| (job?'未完了の依頼：'+label(job.target):'保存先を選択してAIへ依頼してください。');}
   function promptFor(t){if(t==='comparison')return buildVisualPrompt();el('growthStageSelect').value=t;return buildGrowthPrompt();}
+  function preview(){try{$('gw-prompt').value=job&&job.target===target.value?job.prompt:(validTarget(target.value)?promptFor(target.value):'');}catch{$('gw-prompt').value='';}}
   function prepare(){if(busy||!validTarget(target.value))return null;const t=target.value,prompt=promptFor(t);if(!prompt){show('先に採用する植物を選択してください。');return null;}
     if(job&&job.target!==t&&!confirm('前の未完了依頼を、新しい依頼に切り替えますか？'))return null;
-    const next={target:t,prompt,createdAt:new Date().toISOString()};persist(next);show('依頼中：'+label(t)+'。生成画像をこの枠へ取り込みます。');return next;}
+    const next={target:t,prompt,createdAt:new Date().toISOString()};persist(next);preview();show('依頼中：'+label(t)+'。生成画像をこの枠へ取り込みます。');return next;}
   function disable(value){busy=value;for(const id of ['gw-target','gw-chat','gw-share','gw-paste','gw-file','gw-clear'])$(id).disabled=value;}
   async function refreshPhoto(){try{referencePhoto=await loadPhoto();}catch{referencePhoto=null;}}
-  function resetOnOpen(){if(job)target.value=job.target;show();refreshPhoto();}
+  function resetOnOpen(){if(job)target.value=job.target;show();preview();refreshPhoto();}
   el('openVisualPlanner').addEventListener('click',resetOnOpen);
   el('openGrowthPlanner').addEventListener('click',resetOnOpen);
   el('makePlan').addEventListener('click',resetOnOpen);
   if(job)target.value=job.target;show();
+  target.addEventListener('change',preview);
+  el('visualStyle').addEventListener('change',preview);
+  $('gw-select-prompt').onclick=()=>{preview();$('gw-prompt').focus();$('gw-prompt').select();};
   $('gw-chat').onclick=async()=>{const next=prepare();if(!next)return;try{
-    if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
-    const copy=navigator.clipboard.writeText(next.prompt);window.open('https://chatgpt.com/','_blank','noopener,noreferrer');await copy;show('依頼文をコピーしました。ChatGPTに貼り付け、参照写真を添付してください。');
-  }catch{show('コピーできませんでした。下の既存プロンプトから手動でコピーしてください。');}};
+    const copy=navigator.clipboard?.writeText?navigator.clipboard.writeText(next.prompt):Promise.reject(Error('Clipboard unavailable'));
+    window.open('https://chatgpt.com/','_blank','noopener,noreferrer');await copy;show('依頼文をコピーしました。ChatGPTに貼り付け、参照写真を添付してください。');
+  }catch{show('コピーできませんでした。「AIへの依頼文を確認・手動コピー」から、この時点の依頼文をコピーしてください。');}};
   $('gw-share').onclick=async()=>{const next=prepare();if(!next)return;const refs=[];
     if(referencePhoto)refs.push(referencePhoto);
     if(next.target!=='comparison'&&comparisonImage)refs.push(comparisonImage);
@@ -62,7 +69,7 @@
     try{await verifyImage(file);const blob=await compressConceptImage(file);
       if(t==='comparison'){await storeComparisonImage(blob);comparisonImage=blob;renderVisualUploadGrid();renderConceptBoard();}
       else{const slot=Number(t);await storeGrowthImage(slot,blob);growthImages[slot]=blob;renderGrowthUploadGrid();renderGrowthBoard();}
-      persist(null);show(label(t)+'の画像を端末に保存しました。');
+      persist(null);preview();show(label(t)+'の画像を端末に保存しました。');
     }catch(e){show('保存できません：'+(e.message||'画像を確認してください'));}finally{disable(false);}
   }
   $('gw-file').onchange=e=>{const file=e.target.files?.[0];e.target.value='';importImage(file);};
@@ -74,5 +81,5 @@
   $('gw-drop').addEventListener('paste',e=>{const file=Array.from(e.clipboardData?.files||[]).find(f=>f.type.startsWith('image/'));if(file){e.preventDefault();importImage(file);}});
   $('gw-drop').addEventListener('dragover',e=>e.preventDefault());
   $('gw-drop').addEventListener('drop',e=>{e.preventDefault();importImage(e.dataTransfer.files?.[0]);});
-  $('gw-clear').onclick=()=>{persist(null);show('依頼記録を解除しました。保存済み画像は変更されていません。');};
+  $('gw-clear').onclick=()=>{persist(null);preview();show('依頼記録を解除しました。保存済み画像は変更されていません。');};
 })();
